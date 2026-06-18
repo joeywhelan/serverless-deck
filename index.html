@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Elastic Cloud Serverless</title>
+  <style>
+    :root {
+      --bg:         #0B0E14;
+      --bg-card:    #161A23;
+      --bg-panel:   #1C2030;
+      --teal:       #00BFB3;
+      --blue:       #0077CC;
+      --pink:       #F04E98;
+      --yellow:     #FEC514;
+      --text:       #E0E5EE;
+      --muted:      #98A2B3;
+      --border:     rgba(255,255,255,0.08);
+      --font:       -apple-system,"Segoe UI",Roboto,Inter,sans-serif;
+
+      /* Safe zones so content never overlaps controls */
+      --pad-x:      84px;   /* clears 44px arrow + 16px offset + breathing room */
+      --pad-top:    24px;   /* clears 3px progress bar */
+      --pad-bottom: 48px;   /* clears 32px slide counter */
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Progress bar ───────────────────────────────── */
+    #progress {
+      position: fixed;
+      top: 0; left: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--teal), var(--blue));
+      transition: width .4s cubic-bezier(.4,0,.2,1);
+      z-index: 200;
+      border-radius: 0 2px 2px 0;
+      pointer-events: none;
+    }
+
+    /* ── Slide counter ──────────────────────────────── */
+    #counter {
+      position: fixed;
+      bottom: 16px; right: 24px;
+      font-size: 12px;
+      color: var(--muted);
+      z-index: 200;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .06em;
+      pointer-events: none;
+    }
+
+    /* ── Nav arrows ─────────────────────────────────── */
+    .nav {
+      position: fixed;
+      top: 50%; transform: translateY(-50%);
+      width: 40px; height: 40px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      cursor: pointer;
+      z-index: 200;
+      color: var(--muted);
+      font-size: 16px;
+      transition: background .2s, color .2s, border-color .2s, opacity .2s;
+      user-select: none;
+      opacity: 0;
+    }
+    body:hover .nav { opacity: 1; }
+    .nav:hover { background: rgba(0,191,179,.15); color: var(--teal); border-color: rgba(0,191,179,.4); }
+    #nav-prev { left: 14px; }
+    #nav-next { right: 14px; }
+
+    /* ── Deck & slides ──────────────────────────────── */
+    #deck {
+      position: relative;
+      width: 100%; height: 100%;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateX(56px);
+      transition: opacity .42s cubic-bezier(.4,0,.2,1),
+                  transform .42s cubic-bezier(.4,0,.2,1);
+      pointer-events: none;
+    }
+    .slide.active {
+      opacity: 1;
+      transform: none;
+      pointer-events: all;
+    }
+    .slide.out-left  { opacity: 0; transform: translateX(-56px); }
+    .slide.out-right { opacity: 0; transform: translateX( 56px); }
+    .slide.in-left   { transform: translateX(-56px); }
+
+    .inner {
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Common typography ──────────────────────────── */
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 62px);
+      font-weight: 800;
+      line-height: 1.06;
+      letter-spacing: -.025em;
+    }
+    h2 {
+      font-size: clamp(24px, 3.2vw, 40px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+      margin-bottom: 8px;
+    }
+    .sub {
+      font-size: clamp(13px, 1.5vw, 17px);
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .accent-teal { color: var(--teal); }
+    .accent-blue { color: var(--blue); }
+    .accent-pink { color: var(--pink); }
+
+    .rule {
+      width: 44px; height: 3px;
+      border-radius: 2px;
+      margin-bottom: 20px;
+      flex-shrink: 0;
+    }
+    .rule-teal { background: var(--teal); }
+    .rule-blue { background: var(--blue); }
+    .rule-pink { background: var(--pink); }
+
+    /* ── Pills ──────────────────────────────────────── */
+    .pill {
+      display: inline-block;
+      padding: 3px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+    .pill-teal { background: rgba(0,191,179,.15); color: var(--teal); }
+    .pill-blue { background: rgba(0,119,204,.15); color: var(--blue); }
+    .pill-pink { background: rgba(240,78,152,.15); color: var(--pink); }
+
+    /* ── Bullet list ────────────────────────────────── */
+    .bullets { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .bullets li {
+      display: flex; align-items: flex-start; gap: 12px;
+      font-size: clamp(13px, 1.35vw, 16px);
+      line-height: 1.5;
+    }
+    .bullet-dot {
+      flex-shrink: 0;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin-top: 1px;
+    }
+    .bullet-dot.teal { background: rgba(0,191,179,.12); }
+    .bullet-dot.blue { background: rgba(0,119,204,.12); }
+    .bullet-dot.pink { background: rgba(240,78,152,.12); }
+    .bullet-dot svg { width: 11px; height: 11px; }
+    .bullets li b { color: var(--text); }
+
+    /* ── Two-column grid ────────────────────────────── */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 40px;
+      align-items: start;
+    }
+
+    /* ── Card grid (3-up) ───────────────────────────── */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(3,1fr);
+      gap: 16px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .card.teal::before { background: var(--teal); }
+    .card.blue::before { background: var(--blue); }
+    .card.pink::before { background: var(--pink); }
+    .card-icon { font-size: 26px; margin-bottom: 10px; line-height: 1; }
+    .card h3 { font-size: clamp(14px,1.3vw,17px); font-weight: 700; margin-bottom: 6px; }
+    .card p  { font-size: clamp(12px,1.1vw,14px); color: var(--muted); line-height: 1.55; }
+    .card-list {
+      list-style: none;
+      display: flex; flex-direction: column; gap: 4px;
+      margin-top: 10px;
+    }
+    .card-list li { font-size: clamp(12px,1.1vw,14px); color: var(--muted); }
+    .card-list li::before { content: '→ '; font-weight: 700; }
+    .card.teal .card-list li::before { color: var(--teal); }
+    .card.blue  .card-list li::before { color: var(--blue); }
+    .card.pink  .card-list li::before { color: var(--pink); }
+
+    /* ── Highlight grid (2×2) ───────────────────────── */
+    .hl-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .hl-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      display: flex; gap: 12px; align-items: flex-start;
+    }
+    .hl-icon { font-size: 22px; flex-shrink: 0; line-height: 1; padding-top: 1px; }
+    .hl-item h4 { font-size: clamp(13px,1.2vw,15px); font-weight: 700; margin-bottom: 4px; }
+    .hl-item p  { font-size: clamp(12px,1.05vw,13px); color: var(--muted); line-height: 1.5; }
+
+    /* ── Panel (bordered box) ───────────────────────── */
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .panel-label {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 10px;
+    }
+
+    /* ── Architecture diagram ───────────────────────── */
+    .arch { display: flex; flex-direction: column; gap: 8px; }
+    .arch-row {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 14px;
+      display: flex; align-items: center; gap: 8px;
+      flex-wrap: wrap;
+    }
+    .arch-row-label {
+      font-size: 10px; font-weight: 700; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--muted);
+      min-width: 70px; flex-shrink: 0;
+    }
+    .arch-node {
+      padding: 4px 10px; border-radius: 5px;
+      font-size: 12px; font-weight: 600;
+    }
+    .arch-node.teal { background: rgba(0,191,179,.1); border: 1px solid rgba(0,191,179,.25); color: var(--teal); }
+    .arch-node.blue { background: rgba(0,119,204,.1); border: 1px solid rgba(0,119,204,.25); color: var(--blue); }
+    .arch-node.pink { background: rgba(240,78,152,.1); border: 1px solid rgba(240,78,152,.25); color: var(--pink); }
+    .arch-node.dim  { background: rgba(255,255,255,.04); border: 1px solid var(--border); color: var(--muted); }
+    .arch-sep { color: var(--muted); font-size: 13px; }
+    .arch-arrow { text-align: center; color: var(--muted); font-size: 14px; line-height: 1; }
+
+    /* ── Billing cards ──────────────────────────────── */
+    .billing-grid {
+      display: grid;
+      grid-template-columns: repeat(3,1fr);
+      gap: 14px;
+    }
+    .billing-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .billing-card .prod {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: .1em; text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .billing-card .metric {
+      font-size: clamp(12px,1.1vw,13px);
+      color: var(--muted); line-height: 1.5;
+      margin-bottom: 2px;
+    }
+    .billing-card .metric::before { content: '· '; color: var(--teal); }
+
+    /* ── Comparison table ───────────────────────────── */
+    .comp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(11px,1.1vw,14px);
+    }
+    .comp-table th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 10px; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .comp-table th:nth-child(2) { color: var(--teal); }
+    .comp-table th:nth-child(3) { color: var(--blue); }
+    .comp-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255,255,255,.04);
+      color: var(--muted);
+      vertical-align: top;
+      line-height: 1.45;
+    }
+    .comp-table td:first-child { font-weight: 600; color: var(--text); font-size: .9em; }
+    .comp-table td:nth-child(2) { color: var(--teal); }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .comp-table tr:nth-child(even) td { background: rgba(255,255,255,.015); }
+
+    /* ── Consider list ──────────────────────────────── */
+    .consider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 36px;
+    }
+    .consider-item {
+      display: flex; gap: 10px; align-items: flex-start;
+      font-size: clamp(12px,1.2vw,14px);
+      color: var(--muted); line-height: 1.5;
+    }
+    .consider-item .ico { font-size: 15px; flex-shrink: 0; padding-top: 1px; }
+    .consider-item b { color: var(--text); }
+    code {
+      background: rgba(255,255,255,.07);
+      padding: 1px 5px; border-radius: 3px;
+      font-size: .9em; font-family: "SF Mono","Fira Code",monospace;
+    }
+
+    /* ── CTA box ────────────────────────────────────── */
+    .cta-box {
+      display: flex; flex-direction: column;
+      align-items: center; text-align: center; gap: 20px;
+      padding: 40px 48px;
+      background: radial-gradient(ellipse at 50% 0%,rgba(0,191,179,.08) 0%,transparent 70%);
+      border: 1px solid rgba(0,191,179,.2);
+      border-radius: 16px;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .cta-btn {
+      display: inline-block;
+      padding: 11px 26px;
+      border-radius: 7px;
+      font-size: 13px; font-weight: 700;
+      letter-spacing: .03em;
+    }
+    .cta-btn.primary   { background: var(--teal); color: #0B0E14; }
+    .cta-btn.secondary { background: transparent; border: 1px solid rgba(0,191,179,.4); color: var(--teal); }
+
+    /* ── Elastic logo SVG wrapper ───────────────────── */
+    .logo-wrap { display: flex; align-items: center; gap: 14px; }
+    .logo-wordmark { font-size: 20px; font-weight: 700; letter-spacing: -.01em; color: var(--muted); }
+
+    /* ── Slide-specific backgrounds ─────────────────── */
+    #s1  { background: radial-gradient(ellipse at 18% 55%,rgba(0,191,179,.06) 0%,transparent 55%),
+                       radial-gradient(ellipse at 82% 25%,rgba(0,119,204,.06) 0%,transparent 55%),
+                       var(--bg); }
+    #s12 { background: radial-gradient(ellipse at 50% 30%,rgba(0,191,179,.07) 0%,transparent 60%),
+                       var(--bg); }
+
+    /* ── VS comparison box (slide 2) ────────────────── */
+    .vs-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .vs-col { padding: 14px 16px; font-size: clamp(12px,1.1vw,14px); }
+    .vs-col h4 { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+    .vs-col p  { color: var(--muted); line-height: 1.8; }
+    .vs-col.old  { background: rgba(255,255,255,.025); }
+    .vs-col.new  { background: rgba(0,191,179,.05); border-left: 1px solid var(--border); }
+    .vs-col.new h4 { color: var(--teal); }
+  </style>
+</head>
+<body>
+
+<div id="progress"></div>
+<div id="counter">1 / 12</div>
+<div class="nav" id="nav-prev">&#8592;</div>
+<div class="nav" id="nav-next">&#8594;</div>
+
+<div id="deck">
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 1 — Title
+  ════════════════════════════════════════════════════ -->
+  <section class="slide active" id="s1">
+    <div class="inner" style="align-items:center;text-align:center;gap:0;">
+      <div class="logo-wrap" style="margin-bottom:32px;">
+        <svg width="48" height="40" viewBox="0 0 48 40" fill="none" aria-label="Elastic logo mark">
+          <rect x="0" y="0"  width="48" height="11" rx="5.5" fill="#00BFB3"/>
+          <rect x="0" y="15" width="37" height="11" rx="5.5" fill="#F04E98"/>
+          <rect x="0" y="30" width="48" height="11" rx="5.5" fill="#00BFB3"/>
+        </svg>
+        <span class="logo-wordmark">elastic</span>
+      </div>
+
+      <div class="tag">Cloud Serverless</div>
+      <h1>Deploy. Scale.<br><span class="accent-teal">Forget the infrastructure.</span></h1>
+      <p class="sub" style="max-width:520px;margin-top:16px;">
+        Elastic Cloud Serverless lets you focus on data and insights while Elastic handles provisioning, scaling, and operations automatically.
+      </p>
+      <div style="display:flex;gap:10px;margin-top:28px;flex-wrap:wrap;justify-content:center;">
+        <span class="pill pill-teal">Elasticsearch</span>
+        <span class="pill pill-blue">Observability</span>
+        <span class="pill pill-pink">Security</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 2 — What is it?
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s2">
+    <div class="inner">
+      <div class="tag">Overview</div>
+      <h2>What is Elastic Cloud Serverless?</h2>
+      <div class="rule rule-teal"></div>
+      <div class="two-col">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p class="sub" style="margin-bottom:4px;">
+            A fully managed, infrastructure-abstracted way to run Elasticsearch. Instead of clusters and nodes, you create <b style="color:var(--teal);">projects</b> — Elastic provisions, scales, and manages everything automatically.
+          </p>
+          <ul class="bullets">
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Versionless</b> — always on the latest features, zero-effort upgrades</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Auto-scaling</b> — compute adapts to workload in real time</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Managed continuity</b> — Elastic owns backups, upgrades, and availability</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Usage-based billing</b> — pay only for what you consume</span>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <div class="panel-label" style="margin-bottom:8px;">Traditional vs. Serverless</div>
+          <div class="vs-box">
+            <div class="vs-col old">
+              <h4>Traditional</h4>
+              <p>Size clusters manually<br>Manage node counts<br>Plan for peak capacity<br>Handle upgrades yourself</p>
+            </div>
+            <div class="vs-col new">
+              <h4>Serverless</h4>
+              <p>Create a project<br>Ingest &amp; search<br>Scales automatically<br>Always up to date</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 3 — Why Serverless?
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s3">
+    <div class="inner">
+      <div class="tag">Value Proposition</div>
+      <h2>Why Serverless?</h2>
+      <div class="rule rule-teal"></div>
+      <div class="hl-grid">
+        <div class="hl-item">
+          <div class="hl-icon">⚡</div>
+          <div>
+            <h4>No Capacity Planning</h4>
+            <p>Forget guessing peak loads. Compute scales automatically with actual usage — no over-provisioning, no bottlenecks.</p>
+          </div>
+        </div>
+        <div class="hl-item">
+          <div class="hl-icon">🔄</div>
+          <div>
+            <h4>Always Current</h4>
+            <p>Versionless infrastructure means you're always on the latest Elastic features — no downtime windows, no migration projects.</p>
+          </div>
+        </div>
+        <div class="hl-item">
+          <div class="hl-icon">🛡️</div>
+          <div>
+            <h4>Fully Managed</h4>
+            <p>Elastic owns uptime, backups, and operational continuity. Your team focuses on use cases, not cluster health.</p>
+          </div>
+        </div>
+        <div class="hl-item">
+          <div class="hl-icon">💰</div>
+          <div>
+            <h4>Pay-per-Use</h4>
+            <p>Consumption-based pricing tied to actual ingest, search, and storage. No wasted spend on idle nodes.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 4 — Three Project Types
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s4">
+    <div class="inner">
+      <div class="tag">Product Catalog</div>
+      <h2>Three Purpose-Built Project Types</h2>
+      <div class="rule rule-teal"></div>
+      <div class="card-grid">
+        <div class="card teal">
+          <div class="card-icon">🔍</div>
+          <h3>Elasticsearch</h3>
+          <p>Search-powered applications at scale. Vector search, semantic search, and rich APIs for modern search experiences.</p>
+          <ul class="card-list">
+            <li>Full-text &amp; vector search</li>
+            <li>Search APIs &amp; SDKs</li>
+            <li>AI-powered relevance</li>
+          </ul>
+        </div>
+        <div class="card blue">
+          <div class="card-icon">📊</div>
+          <h3>Observability</h3>
+          <p>Unified visibility across your entire stack — infrastructure, applications, and user experience in one place.</p>
+          <ul class="card-list">
+            <li>Logs, metrics &amp; traces</li>
+            <li>APM &amp; distributed tracing</li>
+            <li>Synthetic monitoring</li>
+          </ul>
+        </div>
+        <div class="card pink">
+          <div class="card-icon">🔒</div>
+          <h3>Security</h3>
+          <p>Detect threats, investigate incidents, and protect endpoints — all from a unified security analytics platform.</p>
+          <ul class="card-list">
+            <li>SIEM &amp; threat detection</li>
+            <li>Endpoint protection</li>
+            <li>Cloud security (CSPM)</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 5 — Elasticsearch Serverless
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s5">
+    <div class="inner">
+      <div class="tag" style="color:var(--teal);">Elasticsearch Serverless</div>
+      <h2><span class="accent-teal">Search</span> without limits</h2>
+      <div class="rule rule-teal"></div>
+      <div class="two-col">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p class="sub">Build powerful search applications and AI-powered experiences without worrying about cluster sizing or index management.</p>
+          <ul class="bullets">
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Vector &amp; semantic search</b> — native kNN and ELSER for AI-native relevance</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Full Elasticsearch APIs</b> — REST, Python, JavaScript, Go, and Java SDKs</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Retrieval Augmented Generation</b> — purpose-built for LLM applications</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Pre-built connectors</b> — ingest from any source without custom pipelines</span>
+            </li>
+          </ul>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="panel">
+            <div class="panel-label" style="color:var(--teal);">Best For</div>
+            <ul class="card-list" style="margin-top:0;">
+              <li>E-commerce search</li>
+              <li>Enterprise knowledge bases</li>
+              <li>AI / RAG applications</li>
+              <li>Developer search APIs</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 6 — Observability Serverless
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s6">
+    <div class="inner">
+      <div class="tag" style="color:var(--blue);">Observability Serverless</div>
+      <h2><span class="accent-blue">Full-stack visibility</span>, zero friction</h2>
+      <div class="rule rule-blue"></div>
+      <div class="two-col">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p class="sub">Unify logs, metrics, and traces from every layer of your platform — and stop context-switching between tools.</p>
+          <ul class="bullets">
+            <li>
+              <span class="bullet-dot blue"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#0077CC" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Logs &amp; metrics</b> — centralize structured and unstructured data from any source</span>
+            </li>
+            <li>
+              <span class="bullet-dot blue"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#0077CC" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Distributed tracing &amp; APM</b> — trace requests end-to-end across microservices</span>
+            </li>
+            <li>
+              <span class="bullet-dot blue"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#0077CC" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Synthetic monitoring</b> — proactively test user flows and uptime</span>
+            </li>
+            <li>
+              <span class="bullet-dot blue"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#0077CC" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>AI-assisted root cause analysis</b> — surface anomalies automatically</span>
+            </li>
+          </ul>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="panel">
+            <div class="panel-label" style="color:var(--blue);">Signal Types</div>
+            <ul style="list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);">
+              <li>📋 Logs</li>
+              <li>📈 Metrics</li>
+              <li>🔀 Traces (OpenTelemetry)</li>
+              <li>🖥️ Profiling</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <div class="panel-label">Collector Support</div>
+            <p style="font-size:13px;color:var(--muted);">OpenTelemetry, Elastic Agent, Beats, Logstash</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 7 — Security Serverless
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s7">
+    <div class="inner">
+      <div class="tag" style="color:var(--pink);">Security Serverless</div>
+      <h2><span class="accent-pink">Detect. Investigate.</span> Respond.</h2>
+      <div class="rule rule-pink"></div>
+      <div class="two-col">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p class="sub">A unified security analytics platform combining SIEM, endpoint security, and cloud protection — built on the speed of Elasticsearch.</p>
+          <ul class="bullets">
+            <li>
+              <span class="bullet-dot pink"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#F04E98" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>SIEM &amp; threat detection</b> — prebuilt rules, custom logic, ML-powered anomaly detection</span>
+            </li>
+            <li>
+              <span class="bullet-dot pink"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#F04E98" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Endpoint protection</b> — prevention, detection, and response at the endpoint level</span>
+            </li>
+            <li>
+              <span class="bullet-dot pink"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#F04E98" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Cloud Security (CSPM)</b> — identify misconfigurations and risks across cloud environments</span>
+            </li>
+            <li>
+              <span class="bullet-dot pink"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#F04E98" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>AI-powered investigations</b> — Attack Discovery and AI Assistant for faster analyst workflows</span>
+            </li>
+          </ul>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="panel">
+            <div class="panel-label" style="color:var(--pink);">Capabilities</div>
+            <ul style="list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);">
+              <li>🛡️ Prevention &amp; detection</li>
+              <li>🔎 Threat hunting</li>
+              <li>⚡ Automated response</li>
+              <li>☁️ Cloud posture (CSPM)</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <div class="panel-label">Frameworks</div>
+            <p style="font-size:13px;color:var(--muted);">MITRE ATT&amp;CK · NIST · CIS Benchmarks</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 8 — Architecture
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s8">
+    <div class="inner">
+      <div class="tag">Architecture</div>
+      <h2>Decoupled Compute &amp; Storage</h2>
+      <div class="rule rule-teal"></div>
+      <div class="two-col" style="gap:36px;">
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p class="sub">Search and indexing operate on independent compute planes, each scaling to meet demand without affecting the other.</p>
+          <ul class="bullets">
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Cost-optimized storage</b> with a hot cache layer for frequently accessed data</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>No shard management</b> — Elastic handles sharding, replication, and data placement</span>
+            </li>
+            <li>
+              <span class="bullet-dot teal"><svg viewBox="0 0 11 11" fill="none"><polyline points="1.5,5.5 4.5,8.5 9.5,2.5" stroke="#00BFB3" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+              <span><b>Continuous updates</b> — the stack is always current without cluster restarts</span>
+            </li>
+          </ul>
+        </div>
+        <div class="panel">
+          <div class="arch">
+            <div class="panel-label">Indexing Pipeline</div>
+            <div class="arch-row">
+              <div class="arch-node dim">Data Sources</div>
+              <div class="arch-sep">→</div>
+              <div class="arch-node teal">Ingest</div>
+              <div class="arch-sep">→</div>
+              <div class="arch-node teal">Index Compute</div>
+            </div>
+            <div class="arch-arrow">↓</div>
+            <div class="arch-row">
+              <div class="arch-node dim">Object Storage</div>
+              <div class="arch-sep">+</div>
+              <div class="arch-node pink">Cache Layer</div>
+            </div>
+            <div class="arch-arrow">↓</div>
+            <div class="panel-label" style="margin-top:4px;">Search Pipeline</div>
+            <div class="arch-row">
+              <div class="arch-node blue">Search Compute</div>
+              <div class="arch-sep">→</div>
+              <div class="arch-node dim">Results</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 9 — Billing
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s9">
+    <div class="inner">
+      <div class="tag">Pricing</div>
+      <h2>Usage-Based Billing</h2>
+      <div class="rule rule-teal"></div>
+      <p class="sub" style="max-width:680px;margin-bottom:20px;">Each project type has its own consumption-based pricing model — no fixed node costs, no wasted spend on idle capacity.</p>
+      <div class="billing-grid">
+        <div class="billing-card">
+          <div class="prod" style="color:var(--teal);">Elasticsearch</div>
+          <div class="metric">VCU hours (search &amp; ingest compute)</div>
+          <div class="metric">GB of data storage</div>
+          <div class="metric">Data transfer out</div>
+        </div>
+        <div class="billing-card">
+          <div class="prod" style="color:var(--blue);">Observability</div>
+          <div class="metric">Ingest volume (GB / month)</div>
+          <div class="metric">Retained data storage</div>
+          <div class="metric">APM onboarding units</div>
+        </div>
+        <div class="billing-card">
+          <div class="prod" style="color:var(--pink);">Security</div>
+          <div class="metric">Ingest volume (GB / month)</div>
+          <div class="metric">Endpoint protection agents</div>
+          <div class="metric">Retained data storage</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:28px;margin-top:20px;flex-wrap:wrap;">
+        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);"><span style="color:var(--teal);">✓</span> No upfront commitment</span>
+        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);"><span style="color:var(--teal);">✓</span> Scale to zero when idle</span>
+        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);"><span style="color:var(--teal);">✓</span> Available on AWS, GCP, and Azure</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 10 — Comparison
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s10">
+    <div class="inner">
+      <div class="tag">Comparison</div>
+      <h2>Serverless vs. Hosted vs. Self-Managed</h2>
+      <div class="rule rule-teal"></div>
+      <table class="comp-table">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>Serverless ✦</th>
+            <th>Elastic Cloud Hosted</th>
+            <th>Self-Managed</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Infrastructure</td>
+            <td>Fully managed by Elastic</td>
+            <td>Managed by Elastic</td>
+            <td>Your team's responsibility</td>
+          </tr>
+          <tr>
+            <td>Scaling</td>
+            <td>Automatic, real-time</td>
+            <td>Manual or autoscale policies</td>
+            <td>Manual only</td>
+          </tr>
+          <tr>
+            <td>Versioning</td>
+            <td>Versionless (always latest)</td>
+            <td>Version-pinned, upgrade on demand</td>
+            <td>Manual upgrades</td>
+          </tr>
+          <tr>
+            <td>Pricing model</td>
+            <td>Usage-based (consumption)</td>
+            <td>Resource-based (hourly)</td>
+            <td>License + infrastructure</td>
+          </tr>
+          <tr>
+            <td>Operational overhead</td>
+            <td>None</td>
+            <td>Low</td>
+            <td>High</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 11 — Considerations
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s11">
+    <div class="inner">
+      <div class="tag">Good to Know</div>
+      <h2>Key Considerations</h2>
+      <div class="rule rule-teal"></div>
+      <div class="consider-grid">
+        <div class="consider-item">
+          <span class="ico">📦</span>
+          <span><b>Migration tooling</b> — Logstash is the primary tool for moving data today; native migration tooling is in development.</span>
+        </div>
+        <div class="consider-item">
+          <span class="ico">🔒</span>
+          <span><b>No deployment conversion</b> — Serverless and hosted use different architectures; switching between them isn't supported.</span>
+        </div>
+        <div class="consider-item">
+          <span class="ico">🌐</span>
+          <span><b>Network allowlist</b> — browser access requires <code>kibana.estccdn.com</code> to be reachable from client machines.</span>
+        </div>
+        <div class="consider-item">
+          <span class="ico">🔀</span>
+          <span><b>No cross-type conversion</b> — you can run multiple projects simultaneously, but project types can't be changed after creation.</span>
+        </div>
+        <div class="consider-item">
+          <span class="ico">🗺️</span>
+          <span><b>Region availability</b> — select AWS, GCP, and Azure regions today, with expansion ongoing.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       SLIDE 12 — Closing / CTA
+  ════════════════════════════════════════════════════ -->
+  <section class="slide" id="s12">
+    <div class="inner" style="align-items:center;">
+      <div class="cta-box">
+        <svg width="40" height="34" viewBox="0 0 48 40" fill="none" aria-label="Elastic logo mark">
+          <rect x="0" y="0"  width="48" height="11" rx="5.5" fill="#00BFB3"/>
+          <rect x="0" y="15" width="37" height="11" rx="5.5" fill="#F04E98"/>
+          <rect x="0" y="30" width="48" height="11" rx="5.5" fill="#00BFB3"/>
+        </svg>
+        <div>
+          <div class="tag" style="text-align:center;margin-bottom:10px;">Get Started</div>
+          <h2 style="font-size:clamp(22px,2.8vw,36px);">Ready to go Serverless?</h2>
+        </div>
+        <p class="sub" style="max-width:480px;">
+          Elastic Cloud Serverless is available today. Create your first project in minutes — no infrastructure decisions required.
+        </p>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;">
+          <span class="cta-btn primary">cloud.elastic.co</span>
+          <span class="cta-btn secondary">elastic.co/docs</span>
+        </div>
+        <div style="display:flex;gap:36px;flex-wrap:wrap;justify-content:center;padding-top:4px;">
+          <div style="text-align:center;">
+            <div style="font-size:clamp(24px,3vw,38px);font-weight:800;color:var(--teal);line-height:1;">3</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px;">Project Types</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-size:clamp(24px,3vw,38px);font-weight:800;color:var(--teal);line-height:1;">0</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px;">Cluster Ops</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-size:clamp(24px,3vw,38px);font-weight:800;color:var(--teal);line-height:1;">∞</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px;">Scale</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /#deck -->
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total  = slides.length;
+  const counter  = document.getElementById('counter');
+  const progress = document.getElementById('progress');
+  const btnPrev  = document.getElementById('nav-prev');
+  const btnNext  = document.getElementById('nav-next');
+
+  let cur = 0;
+  let busy = false;
+
+  /* ── Read initial slide from URL hash ── */
+  (function initHash() {
+    const n = parseInt(window.location.hash.replace('#',''), 10);
+    if (!isNaN(n) && n >= 1 && n <= total) {
+      cur = n - 1;
+      slides.forEach((s, i) => {
+        s.classList.remove('active');
+        if (i === cur) s.classList.add('active');
+      });
+    }
+    updateUI();
+  })();
+
+  function goTo(idx, forward) {
+    if (busy || idx < 0 || idx >= total || idx === cur) return;
+    busy = true;
+
+    const leaving  = slides[cur];
+    const arriving = slides[idx];
+
+    /* Seed arriving slide off-screen on the correct side */
+    arriving.classList.remove('active','out-left','out-right','in-left');
+    if (!forward) arriving.classList.add('in-left');
+    void arriving.offsetWidth; /* force reflow */
+
+    leaving.classList.remove('active');
+    leaving.classList.add(forward ? 'out-left' : 'out-right');
+    arriving.classList.remove('in-left');
+    arriving.classList.add('active');
+
+    cur = idx;
+    updateUI();
+
+    setTimeout(() => {
+      leaving.classList.remove('out-left','out-right');
+      busy = false;
+    }, 460);
+  }
+
+  function updateUI() {
+    counter.textContent = `${cur + 1} / ${total}`;
+    progress.style.width = `${((cur + 1) / total) * 100}%`;
+    history.replaceState(null, '', `#${cur + 1}`);
+    btnPrev.style.visibility = cur === 0        ? 'hidden' : 'visible';
+    btnNext.style.visibility = cur === total - 1 ? 'hidden' : 'visible';
+  }
+
+  /* ── Keyboard ── */
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight','ArrowDown',' '].includes(e.key)) { e.preventDefault(); goTo(cur+1, true);  }
+    if (['ArrowLeft','ArrowUp'].includes(e.key))         { e.preventDefault(); goTo(cur-1, false); }
+    if (e.key === 'Home') goTo(0, false);
+    if (e.key === 'End')  goTo(total-1, true);
+  });
+
+  /* ── Click: right 85% → next, left 15% → prev ── */
+  document.getElementById('deck').addEventListener('click', e => {
+    if (e.target.closest('.nav')) return;
+    const x = e.clientX / window.innerWidth;
+    x < 0.15 ? goTo(cur-1, false) : goTo(cur+1, true);
+  });
+
+  /* ── Nav buttons ── */
+  btnPrev.addEventListener('click', e => { e.stopPropagation(); goTo(cur-1, false); });
+  btnNext.addEventListener('click', e => { e.stopPropagation(); goTo(cur+1, true);  });
+
+  /* ── Touch swipe ── */
+  let tx = 0;
+  document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend',   e => {
+    const dx = tx - e.changedTouches[0].clientX;
+    if (Math.abs(dx) > 48) dx > 0 ? goTo(cur+1, true) : goTo(cur-1, false);
+  }, { passive: true });
+</script>
+</body>
+</html>
